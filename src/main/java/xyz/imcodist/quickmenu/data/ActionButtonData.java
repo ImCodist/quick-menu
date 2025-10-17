@@ -1,6 +1,7 @@
 package xyz.imcodist.quickmenu.data;
 
 import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.input.KeyInput;
 import net.minecraft.client.util.InputUtil;
 import net.minecraft.component.DataComponentTypes;
 import net.minecraft.component.type.CustomModelDataComponent;
@@ -11,7 +12,9 @@ import net.minecraft.util.Identifier;
 import xyz.imcodist.quickmenu.QuickMenu;
 import xyz.imcodist.quickmenu.data.command_actions.BaseActionData;
 import xyz.imcodist.quickmenu.data.command_actions.CommandActionData;
+import xyz.imcodist.quickmenu.data.command_actions.DelayActionData;
 import xyz.imcodist.quickmenu.data.command_actions.KeybindActionData;
+import xyz.imcodist.quickmenu.other.ActionButtonDelayHandler;
 import xyz.imcodist.quickmenu.other.ModConfigModel;
 
 import java.util.ArrayList;
@@ -34,6 +37,10 @@ public class ActionButtonData {
         jsonData.keybind = keybind;
 
         actions.forEach((action) -> {
+            if(action == null)
+            {
+                return;
+            }
             ArrayList<String> actionArray = new ArrayList<>();
             actionArray.add(action.getJsonType());
             actionArray.add(action.getJsonValue());
@@ -67,7 +74,9 @@ public class ActionButtonData {
 
         json.actions.forEach((actionArray) -> {
             BaseActionData actionData = getActionDataType(actionArray.get(0), actionArray.get(1));
-            data.actions.add(actionData);
+            if(actionData != null) {
+                data.actions.add(actionData);
+            }
         });
 
         if (json.icon != null) {
@@ -95,6 +104,11 @@ public class ActionButtonData {
                 keybindActionData.keybindTranslationKey = value;
                 return keybindActionData;
             }
+            case "delay" -> {
+                var delayAction = new DelayActionData();
+                delayAction.ticks = Math.max(0, Long.parseLong(value));
+                return delayAction;
+            }
         }
 
         return null;
@@ -102,7 +116,7 @@ public class ActionButtonData {
 
     public InputUtil.Key getKey() {
         if (keybind.size() < 4) return null;
-        return InputUtil.fromKeyCode(keybind.get(0), keybind.get(1));
+        return InputUtil.fromKeyCode(new KeyInput(keybind.get(0), keybind.get(1), 0));
     }
 
     public void run() {
@@ -119,9 +133,55 @@ public class ActionButtonData {
                 client.player.sendMessage(Text.of("Ran action \"" + name + "\""), true);
             }
         }
+//        MinecraftClient.getInstance()
 
         // Run the buttons action.
-        actions.forEach(BaseActionData::run);
+//        actions.forEach(BaseActionData::run);
+        new ActionButtonDataContext(new ArrayList<>(actions), 0).run();
+    }
+
+    public static class ActionButtonDataContext {
+
+        private final List<BaseActionData> actions;
+        private long delay;
+
+        public ActionButtonDataContext(
+            List<BaseActionData> actions,
+            long delay
+        ) {
+            this.actions = actions;
+            this.delay = delay;
+        }
+
+        public void run() {
+            for (var idx = 0; idx < actions.size(); idx++) {
+                var action = actions.get(idx);
+                var nextDelay = action.run();
+                if (nextDelay > 0) {
+                    // TODO : Envelope the remaining actions in a timer.
+                    var nextSet = new ActionButtonDataContext(actions.subList(idx + 1, actions.size()), nextDelay);
+                    // TODO - Create a timer construct that listens
+                    ActionButtonDelayHandler.INSTANCE.add(nextSet);
+                    return;
+                }
+            }
+        }
+
+        public long getDelay() {
+            return delay;
+        }
+
+        public void decrementDelay()
+        {
+            delay = Math.max(0, delay - 1);
+        }
+
+        public boolean isReady()
+        {
+            return delay == 0;
+        }
+
+
     }
 
     public static class CustomModelDataValues {

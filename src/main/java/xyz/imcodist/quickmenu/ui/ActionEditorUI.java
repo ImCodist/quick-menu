@@ -11,6 +11,8 @@ import io.wispforest.owo.ui.container.OverlayContainer;
 import io.wispforest.owo.ui.container.ScrollContainer;
 import io.wispforest.owo.ui.core.*;
 import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.gui.Click;
+import net.minecraft.client.input.KeyInput;
 import net.minecraft.client.util.InputUtil;
 import net.minecraft.component.DataComponentTypes;
 import net.minecraft.component.type.CustomModelDataComponent;
@@ -23,6 +25,7 @@ import org.lwjgl.glfw.GLFW;
 import xyz.imcodist.quickmenu.data.ActionButtonData;
 import xyz.imcodist.quickmenu.data.command_actions.BaseActionData;
 import xyz.imcodist.quickmenu.data.command_actions.CommandActionData;
+import xyz.imcodist.quickmenu.data.command_actions.DelayActionData;
 import xyz.imcodist.quickmenu.data.command_actions.KeybindActionData;
 import xyz.imcodist.quickmenu.other.ActionButtonDataHandler;
 import xyz.imcodist.quickmenu.ui.components.QuickMenuButton;
@@ -81,7 +84,6 @@ public class ActionEditorUI extends BaseOwoScreen<FlowLayout> {
         int mainLayoutHeight = 206;
         FlowLayout mainLayout = Containers.verticalFlow(Sizing.fixed(210), Sizing.fixed(mainLayoutHeight));
         mainLayout.surface(new SwitcherSurface());
-        mainLayout.zIndex(-200);
         rootComponent.child(mainLayout);
 
         // Set up the header.
@@ -300,7 +302,7 @@ public class ActionEditorUI extends BaseOwoScreen<FlowLayout> {
                 ButtonComponent keybindActionButton = Components.button(Text.translatable("menu.editor.not_bound"), (buttonComponent) -> {
                     KeybindPickerUI keybindPicker = new KeybindPickerUI();
                     keybindPicker.onSelectedKeybind = (item) -> {
-                        keybindAction.keybindTranslationKey = item.getTranslationKey();
+                        keybindAction.keybindTranslationKey = item.getId();
                         updateActionKeybindMessage(buttonComponent, keybindAction);
                     };
 
@@ -313,6 +315,16 @@ public class ActionEditorUI extends BaseOwoScreen<FlowLayout> {
 
                 updateActionKeybindMessage(keybindActionButton, keybindAction);
                 property.child(keybindActionButton);
+            }
+
+            if (action instanceof DelayActionData delayAction) {
+                TextBoxComponent textBoxComponent = Components.textBox(Sizing.fill(57));
+
+                textBoxComponent.setMaxLength(10);
+                textBoxComponent.text( String.format("%s", delayAction.ticks) );
+
+                property.child(textBoxComponent);
+                source = textBoxComponent;
             }
 
             // Add the remove button.
@@ -379,6 +391,11 @@ public class ActionEditorUI extends BaseOwoScreen<FlowLayout> {
                 commandAction.command = textBoxSource.getText();
             }
 
+            if (action instanceof DelayActionData delayAction) {
+                TextBoxComponent textBoxSource = (TextBoxComponent) source;
+                delayAction.ticks = Math.max(0, Long.parseLong(textBoxSource.getText()));
+            }
+
             i.addAndGet(1);
         });
     }
@@ -391,7 +408,7 @@ public class ActionEditorUI extends BaseOwoScreen<FlowLayout> {
             boolean isMouse = keybind.get(3) == 1;
 
             if (!isMouse) {
-                message = InputUtil.fromKeyCode(keybind.get(0), keybind.get(1)).getLocalizedText().getString();
+                message = InputUtil.fromKeyCode(new KeyInput(keybind.get(0), keybind.get(1),0)).getLocalizedText().getString();
             } else {
                 message = switch (keybind.getFirst()) {
                     case 0 -> "Left Button";
@@ -422,7 +439,10 @@ public class ActionEditorUI extends BaseOwoScreen<FlowLayout> {
     }
 
     @Override
-    public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+    public boolean keyPressed(KeyInput input) {
+        int keyCode = input.key();
+        int scanCode = input.scancode();
+        int modifiers = input.modifiers();
         boolean wasEscape = false;
 
         if (settingKeybind) {
@@ -446,12 +466,15 @@ public class ActionEditorUI extends BaseOwoScreen<FlowLayout> {
             updateKeybindButton();
         }
 
-        if (!wasEscape) return super.keyPressed(keyCode, scanCode, modifiers);
+        if (!wasEscape) return super.keyPressed(input);
         else return false;
     }
 
     @Override
-    public boolean mouseClicked(double mouseX, double mouseY, int button) {
+    public boolean mouseClicked(Click click, boolean doubled) {
+        double mouseX = click.x();
+        double mouseY = click.y();
+        int button = click.button();
         boolean keybindSet = false;
 
         if (settingKeybind) {
@@ -475,7 +498,7 @@ public class ActionEditorUI extends BaseOwoScreen<FlowLayout> {
             updateKeybindButton();
         }
 
-        if (!keybindSet) return super.mouseClicked(mouseX, mouseY, button);
+        if (!keybindSet) return super.mouseClicked(click, doubled);
         else return false;
     }
 
